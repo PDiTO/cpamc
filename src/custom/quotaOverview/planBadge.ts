@@ -1,8 +1,8 @@
 /**
  * Plan badge ("Max 20x", "Pro 200", "Ultra Lite") for a credential, with the
- * upstream card tier deciding how strongly it is styled. Tier rules and plan
- * labels come from upstream (features/quota/cardTier.ts and the provider quota
- * bodies), so both quota pages agree on what each plan is called.
+ * plan's upstream card tier. Tier rules and plan labels come from upstream
+ * (features/quota/cardTier.ts and the provider quota bodies), so both quota
+ * pages agree on what each plan is called.
  */
 
 import type { TFunction } from 'i18next';

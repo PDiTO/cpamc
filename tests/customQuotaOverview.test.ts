@@ -18,6 +18,7 @@ import {
   formatCountdown,
   formatTimeLeft,
   pickPrimaryWindow,
+  quotaWarning,
   sortCredentials,
   type OverviewWindow,
 } from '@/custom/quotaOverview/model';
@@ -273,6 +274,68 @@ describe('quota overview model', () => {
     expect(html).toContain('in 2d 12h');
     expect(html).toContain('in 2h 0m');
     expect(html).not.toContain('in 2 days');
+  });
+
+  test('ledger rows show relative resets only and no file name', () => {
+    const quota = claudeQuota(10, 10, NOW + 60 * HOUR) as unknown as {
+      windows: { resetAtMs: number | null }[];
+    };
+    quota.windows[0].resetAtMs = null;
+    const html = renderToStaticMarkup(
+      createElement(LedgerRow, {
+        credential: credential('claude-me@example.com.json', quota as unknown as QuotaCardState, {
+          note: 'Work Max',
+        }),
+        resolvedTheme: 'dark',
+        nowMs: NOW,
+        firstInLine: false,
+        hideEmails: false,
+        canRefresh: false,
+        resetting: false,
+        onRefresh: () => {},
+        onReset: () => {},
+        onRename: async () => {},
+      })
+    );
+    expect(html).toContain('in 2d 12h');
+    expect(html).not.toContain('claude-me@example.com.json');
+    expect(html).not.toContain('No reset pending');
+    expect(html).not.toContain(' · ');
+    expect(html).not.toContain('data-stale');
+  });
+
+  test('quota warning: refresh errors, then readings older than 15 minutes', () => {
+    const routing = (patch: { ageSeconds?: number | null; refreshError?: string }) => ({
+      authIndex: 'a',
+      priority: 0,
+      eligible: true,
+      skippedReason: '',
+      rank: 1,
+      quotaState: 'fresh',
+      ageSeconds: null,
+      window: null,
+      refreshError: '',
+      next: false,
+      pool: null,
+      ...patch,
+    });
+    const MIN = 60_000;
+    expect(quotaWarning({ observedAtMs: null }, NOW)).toBeNull();
+    expect(quotaWarning({ observedAtMs: NOW - 15 * MIN }, NOW)).toBeNull();
+    expect(quotaWarning({ observedAtMs: NOW - 23 * MIN }, NOW)).toEqual({
+      kind: 'stale',
+      ageMs: 23 * MIN,
+    });
+    // A recent backend refresh keeps an idle account current.
+    expect(
+      quotaWarning({ observedAtMs: NOW - 60 * MIN, routing: routing({ ageSeconds: 240 }) }, NOW)
+    ).toBeNull();
+    expect(
+      quotaWarning({ observedAtMs: null, routing: routing({ ageSeconds: 20 * 60 }) }, NOW)
+    ).toEqual({ kind: 'stale', ageMs: 20 * MIN });
+    expect(
+      quotaWarning({ observedAtMs: NOW, routing: routing({ refreshError: 'boom' }) }, NOW)
+    ).toEqual({ kind: 'refresh_failed' });
   });
 
   test('masks email local parts and prefers the account note', () => {

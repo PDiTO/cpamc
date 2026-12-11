@@ -97,7 +97,7 @@ Claude credential cards and Claude quota cards (including Quota Overview) show:
 On Quota Overview, an expired login gets a red edge and a "Sign-in required" badge, and a
 **Sign in again** button takes the place of its stale limits. It is left out of the pool totals
 and projection, and the provider tile says how many accounts need sign-in. A login ending within
-three days keeps its limits and gets an amber badge and the same button.
+three days keeps its limits and gets a yellow badge and the same button.
 
 **Sign in again** starts `POST /oauth/auth-url` with the credential's `name`, so the backend
 replaces that file, keeps its note, priority and other settings, and refuses a different Claude
@@ -116,9 +116,11 @@ model-specific eligibility. The next-session badge tooltip explains this fixed c
 Transport support is configured in the existing provider and credential editors; the client
 chooses its own connection transport.
 
-Join the result to credentials by opaque `auth_index`, never filename or email. Backend rank,
-eligibility, skipped reasons, selected reset window, observation age and fallback reasons are
-shown in the credential ledger. The next badge means a new session in that provider-wide
+Join the result to credentials by opaque `auth_index`, never filename or email. The ledger
+orders credentials by backend rank and marks the next choice. It shows no routing status text.
+A row gets a warning chip only when its limits may be wrong: "Refresh failed" when the backend
+reports a refresh error, or "23m old" when the newest reading (live, proxied or the backend's
+refresh) is more than 15 minutes old. Its bars are dimmed while the chip shows. The next badge means a new session in that provider-wide
 context; no bound session is inferred. Status reads use a captured connection and
 session-generation guards. Failed,
 unsupported or expired snapshots show no prediction. Snapshots expire after 90 seconds,

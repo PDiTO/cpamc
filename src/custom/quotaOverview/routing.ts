@@ -212,25 +212,3 @@ export const defaultRoutingQuery = (provider: string): RoutingQuery => ({
   model: '',
   transport: provider === 'codex' ? 'websocket' : 'http',
 });
-
-export const routingReasonKey = (reason: string): string => {
-  const known = [
-    'quota_unavailable',
-    'no_eligible_accounts',
-    'strategy_not_predictable',
-    'home_authoritative',
-    'plugin_scheduler',
-    'disabled',
-    'model_unsupported',
-    'unavailable',
-    'cooldown',
-    'quota_exhausted',
-    'fresh',
-    'missing',
-    'stale',
-    'malformed',
-    'expired',
-    'unsupported',
-  ];
-  return `pd_overview.reason_${known.includes(reason) ? reason : 'unknown'}`;
-};
