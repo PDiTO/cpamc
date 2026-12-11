@@ -567,6 +567,30 @@ export function formatTimeLeft(targetMs: number, nowMs: number, locale?: string)
   return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value);
 }
 
+/** Three missed backend quota refreshes, which run every five minutes. */
+export const QUOTA_STALE_AFTER_MS = 15 * 60_000;
+
+export type QuotaWarning = { kind: 'refresh_failed' } | { kind: 'stale'; ageMs: number };
+
+/**
+ * Why a credential's limits may be out of date, or null when they are current.
+ * Age counts from the newest reading: a live or proxied one, or the backend's routing refresh.
+ */
+export function quotaWarning(
+  credential: Pick<OverviewCredential, 'observedAtMs' | 'routing'>,
+  nowMs: number
+): QuotaWarning | null {
+  const { observedAtMs, routing } = credential;
+  if (routing?.refreshError) return { kind: 'refresh_failed' };
+  const readings = [
+    observedAtMs,
+    routing && routing.ageSeconds !== null ? nowMs - routing.ageSeconds * 1000 : null,
+  ].filter((at): at is number => at !== null);
+  if (readings.length === 0) return null;
+  const ageMs = nowMs - Math.max(...readings);
+  return ageMs > QUOTA_STALE_AFTER_MS ? { kind: 'stale', ageMs } : null;
+}
+
 /** "2d 3h", "4h 10m", "12m": compact time until an instant. */
 export function formatCountdown(targetMs: number, nowMs: number): string {
   const minutes = Math.max(0, Math.round((targetMs - nowMs) / 60000));

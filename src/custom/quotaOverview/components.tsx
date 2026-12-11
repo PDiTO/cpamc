@@ -20,6 +20,7 @@ import {
   formatCountdown,
   formatTimeLeft,
   maskEmails,
+  quotaWarning,
   resetUrgency,
   resetGrantKind,
   fableColor,
@@ -30,7 +31,6 @@ import { resolvePlanBadge } from './planBadge';
 import { providerChartColor } from './PoolChart';
 import { ProviderIcon } from './ProviderIcon';
 import styles from './QuotaOverviewPage.module.scss';
-import { routingReasonKey } from './routing';
 import { ClaudeSignInButton } from '@/custom/claudeLogin/ClaudeSignInButton';
 import { claudeLoginState, daysUntil } from '@/custom/claudeLogin/state';
 
@@ -77,23 +77,59 @@ function IconTicket({ size = 20, ...props }: IconProps) {
   );
 }
 
-/** The pool label already names the pool: "gemini-weekly" reads as "weekly". */
-const routingWindowKey = (key: string, pool: string | undefined) =>
-  pool && key.startsWith(`${pool}-`) ? key.slice(pool.length + 1) : key;
+/** Lucide "clock" (ISC), for the stale-quota chip. */
+function IconClock({ size = 12 }: { size?: number }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 6v6l4 2" />
+    </svg>
+  );
+}
 
+/** Lucide "triangle-alert" (ISC), for the failed-refresh chip. */
+function IconAlert({ size = 12 }: { size?: number }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </svg>
+  );
+}
+
+/** Time left until the reset; nothing when no reset is pending. */
 function ResetWhen({ atMs, nowMs }: { atMs: number | null; nowMs: number }) {
   const { t } = useTranslation();
-  if (atMs === null || atMs <= nowMs) {
-    return <span className={styles.muted}>{t('pd_overview.no_reset')}</span>;
-  }
+  if (atMs === null || atMs <= nowMs) return null;
   return (
-    <span className={styles.muted}>
-      <strong className={styles.relative}>
-        {t('pd_overview.in_time', { time: formatCountdown(atMs, nowMs) })}
-      </strong>
-      {' · '}
-      {formatInstantShort(atMs)}
-    </span>
+    <strong className={styles.relative}>
+      {t('pd_overview.in_time', { time: formatCountdown(atMs, nowMs) })}
+    </strong>
   );
 }
 
@@ -371,12 +407,15 @@ export function LedgerRow({
   const login = claudeLoginState(file, nowMs);
   const signInRequired = login.kind === 'expired';
   const refreshLabel = status === 'idle' ? t('pd_overview.load') : t('pd_overview.refresh');
+  const warning = quotaWarning(credential, nowMs);
+  const staleFor = warning?.kind === 'stale' ? formatCountdown(nowMs, nowMs - warning.ageMs) : '';
 
   return (
     <div
       className={styles.row}
       data-first={firstInLine || undefined}
       data-sign-in={signInRequired || undefined}
+      data-stale={warning ? true : undefined}
       style={{ '--fable-color': fableColor(resolvedTheme) } as CSSProperties}
     >
       <div className={styles.rowIdentity}>
@@ -394,7 +433,6 @@ export function LedgerRow({
               {plan && (
                 <span
                   className={styles.planBadge}
-                  data-tier={plan.tier}
                   style={
                     {
                       '--plan-color': providerChartColor(entry.type, resolvedTheme),
@@ -439,33 +477,25 @@ export function LedgerRow({
               {t('pd_overview.first_in_line')}
             </span>
           )}
-          {credential.routing && (
-            <span>
-              {credential.routing.pool &&
-                `${t(`pd_overview.routing_pool_${credential.routing.pool.key}`, {
-                  defaultValue: credential.routing.pool.label,
-                })}: `}
-              {t(
-                routingReasonKey(credential.routing.skippedReason || credential.routing.quotaState)
-              )}
-              {credential.routing.ageSeconds !== null &&
-                ` · ${t('pd_overview.routing_age', { seconds: credential.routing.ageSeconds })}`}
-              {credential.routing.window &&
-                ` · ${routingWindowKey(credential.routing.window.key, credential.routing.pool?.key)} · ${formatInstantShort(credential.routing.window.resetsAtMs)}`}
-              {credential.routing.refreshError && ` · ${t('pd_overview.routing_refresh_error')}`}
+          {warning?.kind === 'stale' && (
+            <span
+              className={styles.badgeWarning}
+              title={t('pd_overview.stale_hint', { time: staleFor })}
+            >
+              <IconClock />
+              {t('pd_overview.stale', { time: staleFor })}
             </span>
           )}
-          {credential.source === 'proxy' && credential.observedAtMs !== null && (
-            <span title={t('pd_overview.seen_hint')}>
-              {t('pd_overview.seen', { time: formatCountdown(nowMs, credential.observedAtMs) })}
+          {warning?.kind === 'refresh_failed' && (
+            <span
+              className={styles.badgeWarning}
+              title={`${t('pd_overview.refresh_failed_hint')} ${credential.routing?.refreshError ?? ''}`}
+            >
+              <IconAlert />
+              {t('pd_overview.refresh_failed')}
             </span>
           )}
           {file.disabled && <span className={styles.danger}>{t('pd_overview.disabled')}</span>}
-          {credential.backAtMs !== null && (
-            <span className={styles.danger}>
-              {t('pd_overview.back_in', { time: formatCountdown(credential.backAtMs, nowMs) })}
-            </span>
-          )}
           {credential.backAtMs === null && credential.cooldownUntilMs !== null && (
             <span className={styles.warning} title={t('pd_overview.parked_hint')}>
               {t('pd_overview.parked', {
@@ -474,9 +504,6 @@ export function LedgerRow({
             </span>
           )}
         </div>
-        {name !== file.name && (
-          <Private text={file.name} hide={hideEmails} className={styles.rowFile} />
-        )}
       </div>
 
       <div className={styles.rowWindows}>
