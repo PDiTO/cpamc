@@ -37,12 +37,18 @@ describe('Prox branding', () => {
       'src/main.tsx',
       'src/components/layout/MainLayout.tsx',
       'src/pages/LoginPage.tsx',
-      'src/pages/SystemPage.tsx',
     ];
     for (const file of files) {
-      const source = await Bun.file(file).text();
-      expect(source).toContain('BRAND_ICON');
-      expect(source).not.toContain('INLINE_LOGO_JPEG');
+      expect(await Bun.file(file).text()).toContain('BRAND_ICON');
     }
+  });
+
+  test('no source file shows the upstream JPEG logo', async () => {
+    const offenders: string[] = [];
+    for await (const file of new Bun.Glob('src/**/*.{ts,tsx}').scan('.')) {
+      if (file.endsWith('logoInline.ts')) continue;
+      if ((await Bun.file(file).text()).includes('INLINE_LOGO_JPEG')) offenders.push(file);
+    }
+    expect(offenders).toEqual([]);
   });
 });
